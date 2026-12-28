@@ -68,6 +68,15 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
 .tabs button{border:0;border-radius:0;padding:8px 18px;background:#fff;font-size:13px}
 .tabs button.active{background:var(--accent);color:#fff}
 .tabs button+button{border-left:1px solid var(--bd)}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}
+.fxgrid button{text-align:left;padding:8px 10px;line-height:1.35}
+.fxgrid button small{display:block;color:var(--tx2);font-size:11px;font-family:ui-monospace,Consolas,monospace}
+.fxgrid button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.fxgrid button.active small{color:#dce8ff}
+.drop{border:1px dashed var(--bd);border-radius:8px;padding:12px;background:#fbfbf9;margin-bottom:12px}
+.drop.over{border-color:var(--accent);background:#eef4fc}
+.fxbar{height:8px;border-radius:6px;background:#e6e6e0;overflow:hidden;margin-top:8px}
+.fxbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s linear}
 </style>
 </head>
 <body>
@@ -192,7 +201,87 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   </div>
 
   <div class="card">
-    <h2>4. 发送 / 读回</h2>
+    <h2>4. 内置效果 &amp; 自定义 RGB 帧播放</h2>
+    <div class="alert info" style="margin:0 0 14px">
+      <b>两种玩法原理不同：</b><br>
+      · <b>A 板载效果</b>由 WLED 固件在板子上运行，下发一次即可，关掉网页也照跑，还能存成预设；<br>
+      · <b>B 上传 RGB 文件</b>由本页逐帧下发到 WLED 的 <code>seg.i</code> 逐灯接口，需保持页面打开，速率受 USB 波特率限制。
+    </div>
+
+    <div style="font-weight:600;margin-bottom:8px">A. 板载内置效果（跑马 / 呼吸等）</div>
+    <div class="fxgrid" id="fxPresets">
+      <button data-fx="0">静态纯色<small>fx 0</small></button>
+      <button data-fx="2">呼吸 Breath<small>fx 2</small></button>
+      <button data-fx="13">剧院跑马<small>fx 13</small></button>
+      <button data-fx="30">彩虹跑马<small>fx 30</small></button>
+      <button data-fx="15">流光 Runners<small>fx 15</small></button>
+      <button data-fx="41">彗星 Comet<small>fx 41</small></button>
+      <button data-fx="9">彩虹循环<small>fx 9</small></button>
+      <button data-fx="100">心跳脉冲<small>fx 100</small></button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="lb" for="fxSel">全部效果</label>
+      <select id="fxSel" style="flex:1"></select>
+      <button id="btnFxList">读取设备效果表</button>
+    </div>
+    <div class="row">
+      <label class="lb" for="fxSx">速度 sx</label>
+      <input type="range" id="fxSx" min="0" max="255" value="128">
+      <input type="number" id="fxSxN" min="0" max="255" value="128">
+      <label class="lb" for="fxIx" style="width:66px">强度 ix</label>
+      <input type="range" id="fxIx" min="0" max="255" value="128">
+      <input type="number" id="fxIxN" min="0" max="255" value="128">
+    </div>
+    <div class="row">
+      <label class="lb" for="fxPal">调色板 pal</label>
+      <select id="fxPal" style="flex:1"><option value="0">0 · Default（跟随颜色滑块）</option></select>
+      <button id="btnPalList">读取调色板</button>
+    </div>
+    <div class="row">
+      <button id="btnFxApply" class="primary">下发所选效果</button>
+      <button id="btnFxStop">停止效果 / 回到手动颜色</button>
+      <label class="lb" style="width:auto">预设槽</label>
+      <input type="number" id="psaveId" min="1" max="250" value="1" style="width:64px">
+      <button id="btnPsave">保存当前状态为预设</button>
+    </div>
+    <div class="hint">效果颜色取第 3 节的 R/G/B/W 滑块与主亮度；速度/强度常用 64~192。想让跑马/呼吸用自己的颜色，调色板选 <code>0 Default</code>。存成预设后，板子断电重上电也能恢复该效果。</div>
+
+    <hr class="sep">
+    <div style="font-weight:600;margin-bottom:8px">B. 上传 RGB 文件 / 图片，逐帧播放</div>
+    <div class="drop" id="drop">
+      <input type="file" id="fxFile" accept=".rgb,.raw,.txt,.csv,.hex,.json,image/*" style="max-width:100%">
+      <div class="hint" style="margin-top:6px">拖文件到此处，或点上面选择。支持：<br>
+        · <b>裸 RGB / RGBW 二进制</b>（<code>.rgb/.raw</code>）：每帧连续 N 颗灯，3 字节/颗 RGB 或 4 字节/颗 RGBW，自动按帧切分<br>
+        · <b>文本帧</b>（<code>.txt/.csv/.hex</code>）：每行一帧，如 <code>FF0000 00FF00 0000FF ...</code> 或 <code>255,0,0, 0,255,0, ...</code><br>
+        · <b>图片</b>（PNG/JPG/WebP/GIF 首帧）：横向压缩采样成 N 颗灯的静态图案
+      </div>
+    </div>
+    <div class="row">
+      <label class="lb" for="fxCnt">LED 颗数</label>
+      <input type="number" id="fxCnt" min="1" max="2048" value="60">
+      <button id="btnCntFromDev">从设备读取</button>
+      <label class="lb" style="width:auto">FPS</label>
+      <input type="number" id="fxFps" min="1" max="60" value="12">
+      <label class="chk"><input type="checkbox" id="fxLoop" checked> 循环</label>
+      <label class="chk"><input type="checkbox" id="fxRgbw"> RGBW 4 通道输出</label>
+    </div>
+    <div class="row">
+      <button id="btnFxPlay" class="primary">开始播放</button>
+      <button id="btnFxPause" disabled>暂停</button>
+      <button id="btnFxStopFile" class="danger" disabled>停止并恢复手动颜色</button>
+      <button id="btnSample">下载示例 .rgb 文件</button>
+    </div>
+    <div id="fxInfo" class="hint">尚未加载文件。</div>
+    <div class="fxbar"><i id="fxProg"></i></div>
+    <div id="fxWarn" class="alert warnbox" style="display:none"></div>
+    <div class="hint">
+      <b>速率核算：</b>USB 115200 ≈ 11.5 KB/s，60 颗 6 位 HEX 每帧约 540 字节 → 建议 ≤ 15 FPS；
+      要更快可在第 5 节把设备切到 <code>921600</code>，或改用 WiFi。<b>播放时会自动暂停 2 秒自动读回</b>，停止后自动恢复。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. 发送 / 读回</h2>
     <div class="row">
       <button id="btnSend" class="primary" style="flex:1">应用颜色 + 亮度到灯带</button>
       <button id="btnRead">读回状态</button>
@@ -226,7 +315,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   </div>
 
   <div class="card">
-    <h2>5. 设备状态（只读）</h2>
+    <h2>6. 设备状态（只读）</h2>
     <div class="stat">
       <div><span>固件版本</span><b id="dVer">-</b></div>
       <div><span>编译目标</span><b id="dRel">-</b></div>
@@ -253,7 +342,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   </div>
 
   <div class="card">
-    <h2>6. 命令日志 <span style="font-size:12px;font-weight:400;color:var(--tx2)">（排查用，可直接截图）</span></h2>
+    <h2>7. 命令日志 <span style="font-size:12px;font-weight:400;color:var(--tx2)">（排查用，可直接截图）</span></h2>
     <div id="log"></div>
     <div class="row" style="margin-top:10px">
       <button id="btnClr">清空日志</button>
@@ -266,7 +355,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   </div>
 
   <div class="card">
-    <h2>7. 两种传输怎么选 / 用不了怎么办</h2>
+    <h2>8. 两种传输怎么选 / 用不了怎么办</h2>
     <div class="hint" style="margin-top:0">
       <b>· USB 串口</b>：不依赖网络，绕开所有 WiFi/代理问题；串口没有广播回声，天然不存在
       「发送→回显→覆盖」回路。代价是要插线、只能 Chrome/Edge、COM 口被别的程序占用时连不上，
@@ -535,7 +624,13 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
     },
 
     send: function (text) {
-      lastSentCol = (function () { try { var o = JSON.parse(text); return o.seg ? o.seg[0].col[0] : null; } catch (e) { return null; } })();
+      lastSentCol = (function () {
+        try {
+          var o = JSON.parse(text);
+          var s = Array.isArray(o.seg) ? o.seg[0] : o.seg;
+          return (s && s.col && s.col[0]) ? s.col[0] : null;
+        } catch (e) { return null; }
+      })();
 
       if (Net.isOpen()) {
         try {
@@ -607,6 +702,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
     startAutoRead();
   }
   function onDisconnected(text) {
+    if (fxPlaying) stopFilePlay(false);
     setLink('未连接', false);
     if (text) say(text, 'warn');
     updateButtons(false);
@@ -745,6 +841,12 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
       if (info.leds) {
         $('dCnt').textContent = info.leds.count + ' 颗' + (info.leds.rgbw ? '（RGBW）' : '');
         $('dPwr').textContent = (info.leds.pwr || 0) + ' mA / 上限 ' + (info.leds.maxpwr || 0) + ' mA';
+        if (wantFillCnt) {
+          wantFillCnt = false;
+          $('fxCnt').value = info.leds.count;
+          updateFxWarn();
+          say('已读取设备 LED 数：' + info.leds.count, 'ok');
+        }
       }
       if (typeof info.uptime === 'number') {
         if (lastUptime !== null && info.uptime < lastUptime - 1) {
@@ -800,6 +902,407 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
     }
   }
   function stopAutoRead() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } }
+
+  /* ================= 内置效果 & 自定义 RGB 帧播放 ================= */
+  var FX_COMMON = [
+    { id: 0, name: '静态纯色 Solid' },
+    { id: 2, name: '呼吸 Breath' },
+    { id: 13, name: '剧院跑马 Theater Chase' },
+    { id: 30, name: '彩虹跑马 Chase Rainbow' },
+    { id: 15, name: '流光 Runners' },
+    { id: 41, name: '彗星 Comet' },
+    { id: 9, name: '彩虹循环 Rainbow Cycle' },
+    { id: 100, name: '心跳 Heartbeat' }
+  ];
+  var fxFrames = null, fxBpp = 3, fxFrameNo = 0, fxFileName = '';
+  var fxPlaying = false, fxPaused = false, fxTimer = null, fxAutoWas = false, fxSeq = 0;
+  var wantFillCnt = false;
+
+  function hex2(n) { return ('0' + (n & 255).toString(16)).slice(-2).toUpperCase(); }
+
+  function fillFxSelect(list) {
+    var sel = $('fxSel');
+    sel.innerHTML = '';
+    list.forEach(function (it) {
+      var o = document.createElement('option');
+      o.value = it.id;
+      o.textContent = it.id + ' · ' + it.name;
+      sel.appendChild(o);
+    });
+  }
+  function syncFxGrid(id) {
+    Array.prototype.forEach.call($('fxPresets').children, function (b) {
+      b.className = (parseInt(b.dataset.fx, 10) === id) ? 'active' : '';
+    });
+  }
+  function fxParams() {
+    return {
+      sx: num('fxSxN', 0, 255, 128),
+      ix: num('fxIxN', 0, 255, 128),
+      pal: parseInt($('fxPal').value, 10) || 0
+    };
+  }
+  function sendEffect(id) {
+    if (!T.isOpen()) { say('请先连接 USB 或 WiFi', 'err'); return; }
+    var p = fxParams();
+    syncFxGrid(id);
+    sendObj({
+      on: true, bri: bri(),
+      seg: [{ fx: id, sx: p.sx, ix: p.ix, pal: p.pal, col: [colNow()] }]
+    });
+    say('已下发效果 fx=' + id + '（速度 ' + p.sx + ' / 强度 ' + p.ix + '）', 'ok');
+  }
+  function fetchNames(path, selId, label) {
+    if (TNAME !== 'net') {
+      say('USB 串口读不出效果名列表（WLED 串口限制），请用上面的常用按钮或 WiFi 模式读取', 'warn');
+      return;
+    }
+    fetch(Net.base() + path).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (arr) {
+      if (!Array.isArray(arr) || !arr.length) throw new Error('返回为空');
+      if (selId === 'fxSel') {
+        fillFxSelect(arr.map(function (n, i) { return { id: i, name: n }; }));
+      } else {
+        var sel = $('fxPal');
+        sel.innerHTML = '';
+        arr.forEach(function (n, i) {
+          var o = document.createElement('option');
+          o.value = i;
+          o.textContent = i + ' · ' + n;
+          sel.appendChild(o);
+        });
+      }
+      log('sys', '← 已读取 ' + label + ' 共 ' + arr.length + ' 项');
+      say('已读取 ' + label + ' ' + arr.length + ' 项', 'ok');
+    }).catch(function (e) {
+      log('bad', '读取 ' + label + ' 失败：' + e.message);
+      say('读取 ' + label + ' 失败：' + e.message, 'err');
+    });
+  }
+
+  /* ---- 文件解析 ---- */
+  function isBinaryBytes(bytes) {
+    var n = Math.min(bytes.length, 8192);
+    for (var i = 0; i < n; i++) {
+      var b = bytes[i];
+      if (b === 0 || b < 9 || (b > 13 && b < 32)) return true;
+    }
+    return false;
+  }
+  function parseHexToken(tok) {
+    var s = tok.replace(/^#/, '').replace(/^0x/i, '');
+    if (s.length === 6 && /^[0-9a-fA-F]{6}$/.test(s)) {
+      return [parseInt(s.substr(0, 2), 16), parseInt(s.substr(2, 2), 16), parseInt(s.substr(4, 2), 16), 0];
+    }
+    if (s.length === 8 && /^[0-9a-fA-F]{8}$/.test(s)) {
+      return [parseInt(s.substr(0, 2), 16), parseInt(s.substr(2, 2), 16),
+              parseInt(s.substr(4, 2), 16), parseInt(s.substr(6, 2), 16)];
+    }
+    return null;
+  }
+  function splitFrames(flat, cnt, bpp) {
+    var frameSize = cnt * bpp;
+    if (frameSize <= 0 || flat.length % frameSize !== 0) return null;
+    var frames = [], n = flat.length / frameSize;
+    for (var f = 0; f < n; f++) frames.push(flat.subarray(f * frameSize, (f + 1) * frameSize));
+    return frames;
+  }
+  function parseBinary(bytes, cnt) {
+    if (bytes.length % (cnt * 3) === 0) {
+      return { frames: splitFrames(bytes, cnt, 3), bpp: 3 };
+    }
+    if (bytes.length % (cnt * 4) === 0) {
+      return { frames: splitFrames(bytes, cnt, 4), bpp: 4 };
+    }
+    throw new Error('字节数 ' + bytes.length + ' 既不是 ' + (cnt * 3) + '（' + cnt + '×3 RGB）也不是 ' +
+      (cnt * 4) + '（' + cnt + '×4 RGBW）的整数倍，请核对 LED 颗数与文件格式');
+  }
+  function parseText(text, cnt) {
+    var trimmed = text.trim();
+    // JSON 帧数组形式
+    if (trimmed.charAt(0) === '[') {
+      try {
+        var j = JSON.parse(trimmed);
+        if (Array.isArray(j) && j.length) {
+          var first = j[0];
+          var bpp = (Array.isArray(first) && first.length === cnt && Array.isArray(first[0]) && first[0].length === 4) ? 4 : 3;
+          var flat = [];
+          j.forEach(function (fr) {
+            if (!Array.isArray(fr)) return;
+            fr.forEach(function (p) {
+              if (Array.isArray(p)) {
+                if (bpp === 4) flat.push(p[0] | 0, p[1] | 0, p[2] | 0, p[3] | 0);
+                else flat.push(p[0] | 0, p[1] | 0, p[2] | 0);
+              }
+              else { var c = parseHexToken(String(p)); if (c) flat.push(c[0], c[1], c[2], c[3]); }
+            });
+          });
+          var r = splitFrames(new Uint8Array(flat), cnt, bpp);
+          if (r) return { frames: r, bpp: bpp };
+        }
+      } catch (e) {}
+    }
+    var lines = text.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!lines.length) throw new Error('文件为空');
+    // 情况 1：每行 N 个 HEX 颜色
+    var hexFrames = [];
+    var hexOk = true, hexBpp = 3;
+    for (var i = 0; i < lines.length; i++) {
+      var toks = lines[i].split(/[\s,;]+/).filter(Boolean);
+      if (toks.length !== cnt) { hexOk = false; break; }
+      var vals = [], bpp = 3;
+      for (var k = 0; k < toks.length; k++) {
+        var c = parseHexToken(toks[k]);
+        if (!c) { hexOk = false; break; }
+        if (c[3]) bpp = 4;
+        vals.push(c[0], c[1], c[2], c[3]);
+      }
+      if (!hexOk) break;
+      hexBpp = bpp;
+      hexFrames.push(vals);
+    }
+    if (hexOk && hexFrames.length) {
+      var flat3 = [];
+      hexFrames.forEach(function (fr) {
+        for (var p = 0; p < fr.length; p += 4) {
+          flat3.push(fr[p], fr[p + 1], fr[p + 2]);
+          if (hexBpp === 4) flat3.push(fr[p + 3]);
+        }
+      });
+      return { frames: splitFrames(new Uint8Array(flat3), cnt, hexBpp), bpp: hexBpp };
+    }
+    // 情况 2：纯数字流（逗号/空格分隔），按 cnt*3 或 cnt*4 切帧
+    var nums = text.match(/-?\d+/g);
+    if (!nums || nums.length < cnt * 3) throw new Error('文本格式无法识别：需要每行 ' + cnt +
+      ' 个 HEX 颜色（如 FF0000 00FF00 ...），或连续的 R,G,B 数字流');
+    var flat4 = nums.map(function (x) { return Math.max(0, Math.min(255, parseInt(x, 10) || 0)); });
+    var res = splitFrames(new Uint8Array(flat4), cnt, 3);
+    if (res) return { frames: res, bpp: 3 };
+    res = splitFrames(new Uint8Array(flat4), cnt, 4);
+    if (res) return { frames: res, bpp: 4 };
+    throw new Error('数字个数 ' + flat4.length + ' 不是 ' + (cnt * 3) + ' 或 ' + (cnt * 4) + ' 的整数倍');
+  }
+  function parseImage(file, cnt) {
+    function draw(src, w, h) {
+      var c = document.createElement('canvas');
+      c.width = cnt; c.height = 1;
+      var ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(src, 0, 0, w, h, 0, 0, cnt, 1);
+      var d = ctx.getImageData(0, 0, cnt, 1).data;
+      var flat = new Uint8Array(cnt * 3);
+      for (var i = 0; i < cnt; i++) {
+        flat[i * 3] = d[i * 4]; flat[i * 3 + 1] = d[i * 4 + 1]; flat[i * 3 + 2] = d[i * 4 + 2];
+      }
+      return { frames: [flat], bpp: 3 };
+    }
+    if ('createImageBitmap' in window) {
+      return createImageBitmap(file).then(function (bmp) {
+        return draw(bmp, bmp.width, bmp.height);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { var r = draw(img, img.width, img.height); URL.revokeObjectURL(url); resolve(r); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+      img.src = url;
+    });
+  }
+  function loadFile(file) {
+    if (!file) return;
+    var cnt = num('fxCnt', 1, 2048, 60);
+    var isImg = /^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name);
+    var p = isImg ? parseImage(file, cnt)
+      : file.arrayBuffer().then(function (buf) {
+          var bytes = new Uint8Array(buf);
+          var txt = dec.decode(bytes);
+          if (isBinaryBytes(bytes) || txt.indexOf('\uFFFD') >= 0) return parseBinary(bytes, cnt);
+          return parseText(txt, cnt);
+        });
+    p.then(function (r) {
+      if (!r || !r.frames || !r.frames.length) throw new Error('未解析出有效帧');
+      fxFrames = r.frames; fxBpp = r.bpp; fxFrameNo = 0; fxFileName = file.name;
+      var kb = (r.frames[0].length * 8 / 1024).toFixed(2);
+      $('fxInfo').textContent = '已加载：' + file.name + ' · ' + r.frames.length + ' 帧 · ' + cnt +
+        ' 颗 × ' + r.bpp + ' 通道 · 约 ' + kb + ' KB/帧（原始）';
+      $('fxProg').style.width = '0%';
+      updateFxWarn();
+      say('文件解析完成，点「开始播放」', 'ok');
+      log('sys', '已加载 RGB 文件：' + file.name + '（' + r.frames.length + ' 帧 / ' + cnt + ' 颗 / ' + r.bpp + ' 通道）');
+    }).catch(function (e) {
+      fxFrames = null;
+      $('fxInfo').textContent = '解析失败：' + e.message;
+      say('解析失败：' + e.message, 'err');
+      log('bad', 'RGB 文件解析失败：' + e.message);
+    });
+  }
+
+  /* ---- 逐帧播放 ---- */
+  function frameToI(frame, rgbwOut) {
+    if (rgbwOut) {
+      var arr = [];
+      for (var i = 0; i < frame.length; i += fxBpp) {
+        arr.push([frame[i], frame[i + 1], frame[i + 2], fxBpp === 4 ? frame[i + 3] : 0]);
+      }
+      return arr;
+    }
+    var hex = [];
+    for (var j = 0; j < frame.length; j += fxBpp) {
+      hex.push(hex2(frame[j]) + hex2(frame[j + 1]) + hex2(frame[j + 2]));
+    }
+    return hex;
+  }
+  function updateFxWarn() {
+    var cnt = num('fxCnt', 1, 2048, 60), fps = num('fxFps', 1, 60, 12);
+    var per = $('fxRgbw').checked ? cnt * 16 + 60 : cnt * 8 + 60;
+    var bps = per * fps;
+    var cap = (TNAME === 'usb') ? (parseInt($('baud').value, 10) || 115200) * 0.85 / 8 : 200000;
+    var el = $('fxWarn');
+    if (bps > cap) {
+      el.style.display = '';
+      el.innerHTML = '⚠ <b>预计速率 ' + (bps / 1024).toFixed(1) + ' KB/s，超过当前链路约 ' +
+        (cap / 1024).toFixed(1) + ' KB/s 的可用带宽</b>。建议降 FPS、取消 RGBW 4 通道，或在第 5 节切到 921600 / 改用 WiFi。';
+    } else {
+      el.style.display = 'none';
+    }
+  }
+  function setFileBtns(playing, paused) {
+    $('btnFxPlay').disabled = playing || !fxFrames;
+    $('btnFxPause').disabled = !playing;
+    $('btnFxPause').textContent = paused ? '继续' : '暂停';
+    $('btnFxStopFile').disabled = !playing;
+  }
+  function playStep() {
+    if (!fxPlaying || fxPaused) return;
+    var seq = fxSeq;
+    if (fxFrameNo >= fxFrames.length) {
+      if (!$('fxLoop').checked) { stopFilePlay(true); return; }
+      fxFrameNo = 0;
+    }
+    var frame = fxFrames[fxFrameNo];
+    var cmd = JSON.stringify({ seg: [{ i: frameToI(frame, $('fxRgbw').checked) }] });
+    T.send(cmd).then(function () {
+      if (seq !== fxSeq || !fxPlaying || fxPaused) return;
+      fxFrameNo++;
+      var pct = Math.round(fxFrameNo * 100 / fxFrames.length);
+      $('fxProg').style.width = pct + '%';
+      $('fxInfo').textContent = '播放中：' + fxFileName + ' · 第 ' + fxFrameNo + ' / ' + fxFrames.length +
+        ' 帧 · ' + num('fxCnt', 1, 2048, 60) + ' 颗 × ' + fxBpp + ' 通道' +
+        ($('fxRgbw').checked ? ' → RGBW 输出' : ' → RGB 输出');
+      fxTimer = setTimeout(playStep, Math.max(0, 1000 / num('fxFps', 1, 60, 12)));
+    });
+  }
+  function startFilePlay() {
+    if (!fxFrames || !fxFrames.length) { say('请先选择并解析 RGB 文件', 'err'); return; }
+    if (!T.isOpen()) { say('请先连接 USB 或 WiFi', 'err'); return; }
+    fxSeq++; fxPlaying = true; fxPaused = false; fxFrameNo = 0;
+    fxAutoWas = (TNAME === 'usb') ? $('usbAuto').checked : $('netAuto').checked;
+    if (TNAME === 'usb') $('usbAuto').checked = false; else $('netAuto').checked = false;
+    stopAutoRead();
+    setFileBtns(true, false);
+    updateFxWarn();
+    // WLED 要求先开灯设亮度，不能和 seg.i 放在同一包里
+    sendObj({ on: true, bri: bri() }).then(function () {
+      if (!fxPlaying) return;
+      setTimeout(playStep, 150);
+    });
+    log('sys', '开始逐帧播放：' + fxFrames.length + ' 帧 @ ' + num('fxFps', 1, 60, 12) + ' FPS');
+  }
+  function stopFilePlay(restoreColor) {
+    fxSeq++; fxPlaying = false; fxPaused = false;
+    if (fxTimer) { clearTimeout(fxTimer); fxTimer = null; }
+    if (TNAME === 'usb') $('usbAuto').checked = fxAutoWas; else $('netAuto').checked = fxAutoWas;
+    startAutoRead();
+    setFileBtns(false, false);
+    updateFxWarn();
+    if (restoreColor && T.isOpen()) sendObj({ seg: [{ fx: 0, col: [colNow()] }] });
+    log('sys', '已停止逐帧播放，恢复自动读回');
+  }
+
+  /* ---- 效果区事件绑定 ---- */
+  fillFxSelect(FX_COMMON);
+  Array.prototype.forEach.call($('fxPresets').children, function (b) {
+    b.addEventListener('click', function () {
+      var id = parseInt(b.dataset.fx, 10);
+      $('fxSel').value = id;
+      sendEffect(id);
+    });
+  });
+  $('fxSel').addEventListener('change', function () { syncFxGrid(parseInt(this.value, 10)); });
+  $('fxSx').addEventListener('input', function () { $('fxSxN').value = this.value; });
+  $('fxSxN').addEventListener('input', function () { $('fxSx').value = this.value; });
+  $('fxIx').addEventListener('input', function () { $('fxIxN').value = this.value; });
+  $('fxIxN').addEventListener('input', function () { $('fxIx').value = this.value; });
+  $('btnFxList').addEventListener('click', function () { fetchNames('/json/eff', 'fxSel', '效果列表'); });
+  $('btnPalList').addEventListener('click', function () { fetchNames('/json/pal', 'fxPal', '调色板'); });
+  $('btnFxApply').addEventListener('click', function () { sendEffect(parseInt($('fxSel').value, 10) || 0); });
+  $('btnFxStop').addEventListener('click', function () {
+    if (!T.isOpen()) { say('请先连接 USB 或 WiFi', 'err'); return; }
+    sendObj({ on: true, bri: bri(), seg: [{ fx: 0, col: [colNow()] }] });
+    syncFxGrid(0);
+    say('已回到静态纯色', 'ok');
+  });
+  $('btnPsave').addEventListener('click', function () {
+    if (!T.isOpen()) { say('请先连接 USB 或 WiFi', 'err'); return; }
+    var id = num('psaveId', 1, 250, 1);
+    sendObj({ psave: id });
+    say('已请求把当前状态保存到预设槽 ' + id, 'ok');
+  });
+  $('btnCntFromDev').addEventListener('click', function () {
+    if (TNAME === 'net') {
+      fetch(Net.base() + '/json/info').then(function (r) { return r.json(); }).then(function (i) {
+        if (i && i.leds && i.leds.count) { $('fxCnt').value = i.leds.count; updateFxWarn(); say('已读取设备 LED 数：' + i.leds.count, 'ok'); }
+      }).catch(function (e) { say('读取失败：' + e.message, 'err'); });
+    } else {
+      wantFillCnt = true;
+      Usb.send('{"v":true}');
+      say('正在读设备信息，读到后会自动填入 LED 颗数', '');
+    }
+  });
+  $('fxFile').addEventListener('change', function () { loadFile(this.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    $('drop').addEventListener(ev, function (e) { e.preventDefault(); this.className = 'drop over'; });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    $('drop').addEventListener(ev, function (e) { e.preventDefault(); this.className = 'drop'; });
+  });
+  $('drop').addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+  $('fxFps').addEventListener('change', updateFxWarn);
+  $('fxRgbw').addEventListener('change', updateFxWarn);
+  $('fxCnt').addEventListener('change', updateFxWarn);
+  $('btnFxPlay').addEventListener('click', startFilePlay);
+  $('btnFxPause').addEventListener('click', function () {
+    if (!fxPlaying) return;
+    fxPaused = !fxPaused;
+    $('btnFxPause').textContent = fxPaused ? '继续' : '暂停';
+    if (!fxPaused) playStep();
+    log('sys', fxPaused ? '逐帧播放已暂停' : '逐帧播放已继续');
+  });
+  $('btnFxStopFile').addEventListener('click', function () { stopFilePlay(true); });
+  $('btnSample').addEventListener('click', function () {
+    var cnt = num('fxCnt', 1, 2048, 60), frames = 24;
+    var out = new Uint8Array(cnt * frames * 3);
+    for (var f = 0; f < frames; f++) {
+      for (var i = 0; i < cnt; i++) {
+        var pos = (i - f * 3 + cnt * 20) % cnt;
+        var on = pos < 6;
+        out[(f * cnt + i) * 3] = on ? 255 : 0;
+        out[(f * cnt + i) * 3 + 1] = on ? 160 : 0;
+        out[(f * cnt + i) * 3 + 2] = 0;
+      }
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
+    a.download = 'wled_跑马示例_' + cnt + 'led.rgb';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    say('已生成示例 .rgb（' + frames + ' 帧 × ' + cnt + ' 颗 RGB），选它点「开始播放」即可', 'ok');
+  });
+  updateFxWarn();
+  setFileBtns(false, false);
 
   /* ================= 事件绑定 ================= */
   Array.prototype.forEach.call($('tabs').children, function (b) {
