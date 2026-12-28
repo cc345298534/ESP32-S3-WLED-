@@ -162,6 +162,12 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
       <input type="number" id="nBri" min="1" max="255" value="255">
     </div>
     <div class="row">
+      <label class="lb" for="briCap">亮度上限</label>
+      <input type="number" id="briCap" min="1" max="255" value="255">
+      <label class="chk"><input type="checkbox" id="briLock"> 锁定（所有效果/命令生效）</label>
+      <span class="hint" style="margin:0">255 = 不限制；如设 128，则任何效果最高只有 50% 亮度</span>
+    </div>
+    <div class="row">
       <label class="lb" for="trans">过渡时间</label>
       <input type="number" id="trans" value="0" min="0" max="65500" step="10">
       <span style="color:var(--tx2);font-size:13px">ms（<b>0 = 立即生效</b>）</span>
@@ -408,7 +414,28 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
     return Math.max(lo, Math.min(hi, n));
   }
   function chan(ch) { return num('n' + ch, 0, 255, 0); }
-  function bri() { return num('nBri', 1, 255, 255); }
+  function briCap() { return num('briCap', 1, 255, 255); }
+  function briLockOn() { return $('briLock').checked; }
+  function bri() {
+    var v = num('nBri', 1, 255, 255);
+    return briLockOn() ? Math.min(v, briCap()) : v;
+  }
+  function applyBriCapUI() {
+    var cap = briLockOn() ? briCap() : 255;
+    $('sBri').max = cap; $('nBri').max = cap;
+    if (num('nBri', 1, 255, 255) > cap) { $('nBri').value = cap; $('sBri').value = cap; }
+  }
+  // 所有下发的 bri 字段统一钳制（含原始 JSON 命令、内置效果、RGB 帧播放）
+  function clampBriCmd(text) {
+    if (!briLockOn()) return text;
+    var cap = briCap(), obj;
+    try { obj = JSON.parse(text); } catch (e) { return text; }
+    if (!obj || typeof obj !== 'object' || typeof obj.bri !== 'number') return text;
+    if (obj.bri <= cap) return text;
+    obj.bri = cap;
+    log('sys', '→ 亮度上限已钳制 bri → ' + cap);
+    return JSON.stringify(obj);
+  }
   function colNow() { return [chan('R'), chan('G'), chan('B'), chan('W')]; }
   function fmt(c) { return '[' + c.join(',') + ']'; }
   function setLink(text, on) {
@@ -754,7 +781,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   function sendObj(obj) {
     // 手动发送：永远发出去，不受「暂停」影响
     var text = (typeof obj === 'string') ? obj : JSON.stringify(obj);
-    return T.send(text);
+    return T.send(clampBriCmd(text));
   }
   function queueSend(obj) {
     // 自动发送（拖动滑块触发）：可被「暂停」拦截
@@ -828,10 +855,18 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
         else watch.foreign++;
       }
 
+      var cap = briLockOn() ? briCap() : 255;
+      if (briLockOn() && typeof s.bri === 'number' && s.bri > cap && Date.now() - lastSendAt > 600) {
+        sendObj({ bri: cap });
+        log('sys', '→ 检测到设备亮度 ' + s.bri + ' 超过上限 ' + cap + '，已自动钳回');
+      }
       var shouldFill = (TNAME === 'usb') || $('follow').checked;
       if (shouldFill && Date.now() - lastSendAt > 600) {
         CH.forEach(function (ch, i) { $('n' + ch).value = c[i]; $('s' + ch).value = c[i]; });
-        if (typeof s.bri === 'number') { $('nBri').value = s.bri; $('sBri').value = s.bri; }
+        if (typeof s.bri === 'number') {
+          var showBri = Math.min(s.bri, cap);
+          $('nBri').value = showBri; $('sBri').value = showBri;
+        }
         paint();
       }
     }
@@ -1387,6 +1422,13 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   $('nBri').addEventListener('input', function () {
     $('sBri').value = this.value; if ($('live').checked) queueSend(colorCmd());
   });
+  $('briCap').addEventListener('input', applyBriCapUI);
+  $('briLock').addEventListener('change', function () {
+    applyBriCapUI();
+    say(briLockOn() ? '亮度上限已锁定为 ' + briCap() + '，所有效果/命令都不得超过此值'
+      : '已解除亮度上限锁定', 'ok');
+  });
+  applyBriCapUI();
 
   Array.prototype.forEach.call(document.querySelectorAll('.quick button'), function (btn) {
     btn.addEventListener('click', function () {
