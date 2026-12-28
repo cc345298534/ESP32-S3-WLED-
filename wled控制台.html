@@ -228,7 +228,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
       <label class="lb" for="fxSx">速度 sx</label>
       <input type="range" id="fxSx" min="0" max="255" value="128">
       <input type="number" id="fxSxN" min="0" max="255" value="128">
-      <label class="lb" for="fxIx" style="width:66px">强度 ix</label>
+      <label class="lb" id="fxIxLb" for="fxIx" style="width:66px">强度 ix</label>
       <input type="range" id="fxIx" min="0" max="255" value="128">
       <input type="number" id="fxIxN" min="0" max="255" value="128">
     </div>
@@ -237,6 +237,7 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
       <select id="fxPal" style="flex:1"><option value="0">0 · Default（跟随颜色滑块）</option></select>
       <button id="btnPalList">读取调色板</button>
     </div>
+    <div id="fxParamHint" class="hint" style="margin:-4px 0 12px"></div>
     <div class="row">
       <button id="btnFxApply" class="primary">下发所选效果</button>
       <button id="btnFxStop">停止效果 / 回到手动颜色</button>
@@ -918,6 +919,29 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
   var fxPlaying = false, fxPaused = false, fxTimer = null, fxAutoWas = false, fxSeq = 0;
   var wantFillCnt = false;
 
+  // ix/sx 的真实语义来自 WLED v16.0.1 wled00/FX.cpp 各 mode_* 实现与 _data_FX_MODE_* 元数据
+  var FX_INFO = {
+    0:   { ixLabel:'强度 ix', sx:'无效', ix:'无效', tip:'静态纯色：颜色与主亮度由第 3 节滑块控制，sx/ix 都不起作用。' },
+    2:   { ixLabel:'强度 ix', sx:'呼吸快慢', ix:'无效', tip:'呼吸 Breath：mode_breath() 不读取 intensity，ix 确实无效；呼吸幅度与亮度下限固定，调明暗请用主亮度 bri，调快慢用 sx。' },
+    8:   { ixLabel:'饱和 ix', sx:'变色速度', ix:'饱和度 Saturation', tip:'Colorloop（全灯同步变色）：ix<128 时越小越掺白、越淡，≥128 为全饱和；不是亮度。' },
+    9:   { ixLabel:'圈数 ix', sx:'滚动速度', ix:'彩虹密度 Size（圈数）', tip:'彩虹循环 Rainbow：ix 不是亮度/幅度，而是整条灯带的彩虹圈数，按 ix/29 分 9 档：0~28=1/16 圈、29~57=1/8、58~86=1/4、87~115=1/2、116~144=1 圈、145~173=2 圈、174~202=4 圈、203~231=8 圈、232~255=16 圈。60 颗灯建议 ix≥116 才看得出完整彩虹；明暗请调主亮度 bri。' },
+    12:  { ixLabel:'强度 ix', sx:'淡入淡出快慢', ix:'无效', tip:'淡入淡出 Fade：mode_fade() 不读取 intensity，ix 无效；明暗用主亮度 bri。' },
+    13:  { ixLabel:'窗口 ix', sx:'跑马速度', ix:'亮灯窗口宽度 Gap size', tip:'剧院跑马 Theater：ix 控制连续亮灯颗数 width = 3 + ix/16（3~18 颗），不是亮度。' },
+    15:  { ixLabel:'波宽 ix', sx:'流动速度', ix:'波浪宽度 Wave width', tip:'流光 Runners：ix 控制波宽（x_scale = ix/4），不是亮度。' },
+    30:  { ixLabel:'宽度 ix', sx:'跑马速度', ix:'色块宽度 Width', tip:'彩虹跑马 Chase Rainbow：ix 控制色块宽度，不是亮度。' },
+    41:  { ixLabel:'拖尾 ix', sx:'飞行速度', ix:'拖尾衰减率 Fade rate', tip:'彗星 Comet：ix 传给 fade_out()，控制拖尾衰减快慢，不是亮度。' },
+    100: { ixLabel:'回落 ix', sx:'心跳 BPM', ix:'心跳低谷衰减', tip:'心跳 Heartbeat：sx 控 BPM（40 + sx/8），ix 影响心跳低谷亮度衰减，不是峰值亮度。' }
+  };
+  function updateFxHint(id) {
+    var info = FX_INFO[id], lb = $('fxIxLb'), hint = $('fxParamHint');
+    if (info) {
+      lb.textContent = info.ixLabel;
+      hint.innerHTML = '<b>sx：</b>' + info.sx + ' · <b>ix：</b>' + info.ix + '<br>' + info.tip;
+    } else {
+      lb.textContent = '强度 ix';
+      hint.innerHTML = 'WLED 的 <code>ix</code> 没有统一的「强度」含义：每个效果各自定义（密度、宽度、衰减率，或直接忽略）。明暗请调主亮度 bri，快慢调 sx。';
+    }
+  }
   function hex2(n) { return ('0' + (n & 255).toString(16)).slice(-2).toUpperCase(); }
 
   function fillFxSelect(list) {
@@ -929,11 +953,13 @@ hr.sep{border:0;border-top:1px dashed var(--bd);margin:14px 0}
       o.textContent = it.id + ' · ' + it.name;
       sel.appendChild(o);
     });
+    updateFxHint(parseInt(sel.value, 10));
   }
   function syncFxGrid(id) {
     Array.prototype.forEach.call($('fxPresets').children, function (b) {
       b.className = (parseInt(b.dataset.fx, 10) === id) ? 'active' : '';
     });
+    updateFxHint(id);
   }
   function fxParams() {
     return {
